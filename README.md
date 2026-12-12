@@ -23,6 +23,15 @@ Build: `go build -o muse-tui . && install -m755 muse-tui ~/.local/bin/`
 
 Install: `install -m755 scripts/muse-scan scripts/muse-launch ~/.local/bin/`
 
+## App launcher entry
+
+`muse-tui.desktop` adds "Muse (Terminal)" to app launchers (opens `muse-launch` in kitty, window class `muse-tui`).
+Install it with the full path filled in, since launchers don't always have `~/.local/bin` on PATH:
+
+```sh
+sed "s|-e muse-launch|-e $HOME/.local/bin/muse-launch|" muse-tui.desktop > ~/.local/share/applications/muse-tui.desktop
+```
+
 Keys: Space play/pause · Enter play · n/p next/prev · ←/→ seek 5s (H/L 30s) · +/- volume ·
 s shuffle · r repeat (off/all/one) · v/V visualizer (Bars, Peaks, Mirror, Dots, Wave) ·
 Tab/[ ] source · m/M grouping · S sort · / search · o jump to playing · x stop · q quit

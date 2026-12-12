@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Muse (Terminal)
+Comment=Terminal music player with audio visualizer
+Exec=kitty --class=muse-tui -e muse-launch
+Terminal=false
+Icon=audio-x-generic
+Categories=Audio;Music;Player;
