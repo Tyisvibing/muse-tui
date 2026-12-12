@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""muse-scan: build a library for muse-tui from a music folder (default ~/Music).
+
+muse-tui reads the Muse player's library.db. Without Muse installed, this creates a
+compatible one at ~/.config/muse-player/library.db (or $MUSE_DB) using ffprobe tags.
+Re-run it after adding music. Usage: muse-scan [folder ...]
+"""
+import json, os, sqlite3, subprocess, sys, time
+from pathlib import Path
+
+EXTS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac", ".wav", ".wma", ".alac", ".aiff", ".ape", ".wv"}
+db_path = Path(os.environ.get("MUSE_DB") or Path.home() / ".config/muse-player/library.db")
+# Extra folders, one per line, in ~/.config/muse-player/folders.txt (# for comments).
+# Folders on a drive that isn't mounted are skipped; their songs come back once it is.
+extra_file = Path.home() / ".config/muse-player/folders.txt"
+extra = [Path(l.strip()).expanduser() for l in extra_file.read_text().splitlines()
+         if l.strip() and not l.strip().startswith("#")] if extra_file.exists() else []
+folders = [Path(a).expanduser() for a in sys.argv[1:]] or [Path.home() / "Music", *extra]
+folders = [f for f in folders if f.is_dir()]
+
+
+def num(v):
+    try:
+        return int(str(v).split("/")[0].strip())
+    except (ValueError, TypeError):
+        return None
+
+
+def probe(path):
+    out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", str(path)],
+                         capture_output=True, text=True)
+    fmt = json.loads(out.stdout or "{}").get("format", {})
+    tags = {k.lower(): v for k, v in fmt.get("tags", {}).items()}
+    year = num((tags.get("date") or tags.get("year") or "")[:4])
+    return {
+        "title": tags.get("title"), "artist": tags.get("artist"), "album": tags.get("album"),
+        "album_artist": tags.get("album_artist") or tags.get("albumartist") or tags.get("artist"),
+        "genre": tags.get("genre"), "year": year,
+        "duration": float(fmt.get("duration") or 0),
+        "track_no": num(tags.get("track")), "disc_no": num(tags.get("disc")),
+    }
+
+
+db_path.parent.mkdir(parents=True, exist_ok=True)
+con = sqlite3.connect(db_path)
+con.executescript("""
+CREATE TABLE IF NOT EXISTS tracks (id INTEGER PRIMARY KEY, path TEXT UNIQUE, title TEXT, artist TEXT,
+  album TEXT, album_artist TEXT, genre TEXT, year INTEGER, duration REAL, added_at INTEGER,
+  track_no INTEGER, disc_no INTEGER, dup_of INTEGER);
+CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY, name TEXT, rules TEXT);
+CREATE TABLE IF NOT EXISTS playlist_tracks (playlist_id INTEGER, track_id INTEGER, position INTEGER);
+""")
+known = {p for (p,) in con.execute("SELECT path FROM tracks")}
+seen, added = set(), 0
+for folder in folders:
+    for f in sorted(folder.rglob("*")):
+        if f.suffix.lower() not in EXTS or not f.is_file():
+            continue
+        p = str(f.resolve())
+        seen.add(p)
+        if p in known:
+            continue
+        t = probe(f)
+        con.execute("""INSERT INTO tracks (path,title,artist,album,album_artist,genre,year,duration,added_at,track_no,disc_no)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    (p, t["title"], t["artist"], t["album"], t["album_artist"], t["genre"], t["year"],
+                     t["duration"], int(time.time() * 1000), t["track_no"], t["disc_no"]))
+        added += 1
+# Only drop songs whose file is gone from a reachable folder, not ones on an unmounted drive.
+gone = [p for p in known if not Path(p).exists() and any(p.startswith(str(f.resolve()) + "/") for f in folders)]
+con.executemany("DELETE FROM tracks WHERE path = ?", [(p,) for p in gone])
+con.commit()
+total = con.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
+print(f"{db_path}: {total} tracks ({added} added, {len(gone)} removed) from {', '.join(map(str, folders))}")

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Super+Shift+M: refresh the library from ~/Music, then open muse-tui. Stays open on errors.
+~/.local/bin/muse-scan >/dev/null
+if [[ ! -x ~/.local/bin/muse-tui ]]; then
+  echo "muse-tui isn't built yet."
+  echo "Install Go with:  sudo pacman -S --needed go"
+  echo "then ask Claude to build muse-tui."
+  read -rp "Press Enter to close."; exit 1
+fi
+~/.local/bin/muse-tui "$@" || read -rp "muse-tui exited with an error. Press Enter to close."

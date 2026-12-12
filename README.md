@@ -11,6 +11,18 @@ Audio: ffmpeg decodes → oto plays via PulseAudio/PipeWire. Needs `ffmpeg` and 
 
 Build: `go build -o muse-tui . && install -m755 muse-tui ~/.local/bin/`
 
+## Scripts
+
+- `scripts/muse-scan`: builds the library muse-tui reads, so you don't need the Muse player itself.
+  Scans `~/Music` (plus any folders listed one per line in `~/.config/muse-player/folders.txt`,
+  or the folders you pass as arguments), reads tags with `ffprobe`, and writes
+  `~/.config/muse-player/library.db` (or `$MUSE_DB`). Re-run it after adding music; songs on an
+  unmounted drive are kept. Needs `python3` and `ffmpeg`.
+- `scripts/muse-launch`: runs `muse-scan`, then opens muse-tui, keeping the window open on errors.
+  Handy for a keybind, e.g. Hyprland `bind = SUPER SHIFT, M, exec, kitty ~/.local/bin/muse-launch`.
+
+Install: `install -m755 scripts/muse-scan scripts/muse-launch ~/.local/bin/`
+
 Keys: Space play/pause · Enter play · n/p next/prev · ←/→ seek 5s (H/L 30s) · +/- volume ·
 s shuffle · r repeat (off/all/one) · v/V visualizer (Bars, Peaks, Mirror, Dots, Wave) ·
 Tab/[ ] source · m/M grouping · S sort · / search · o jump to playing · x stop · q quit
